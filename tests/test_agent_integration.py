@@ -67,3 +67,20 @@ def test_ordinary_questions_stay_in_session_history_not_long_term_memory(tmp_pat
         "content": "Which editor should I use for coding?",
     }
     assert agent.memory.get_all() == []
+
+
+def test_agent_includes_retrieved_document_text_and_source_for_llm(tmp_path):
+    agent = AegisAgent(memory_path=str(tmp_path / "aegis.db"))
+    fake_llm = FakeLLM()
+    agent.llm = fake_llm
+    agent.documents.ingest_text(
+        "setup.md",
+        "Aegis uses Ollama to run language models locally.",
+    )
+
+    agent.run("How does Aegis run language models?")
+
+    system_context = fake_llm.calls[0][0]
+    assert system_context["role"] == "system"
+    assert "[Source: setup.md]" in system_context["content"]
+    assert "Ollama" in system_context["content"]
