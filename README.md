@@ -57,3 +57,18 @@ agent.register_tool(
 
 Tool handlers run as ordinary local Python functions. They should be small and
 should not perform actions the user has not authorized.
+
+## Run the evaluation benchmark
+
+The benchmark uses the same 30 prompts for a base Ollama model and Aegis. It
+includes memory, document and calculator tasks. To run it:
+
+```powershell
+python scripts/run_benchmark.py --model llama3:latest
+```
+
+The JSON report contains every response, failures, model name and separate
+completion, retrieval, tool-selection and tool-execution metrics. The tasks use
+synthetic data, and answer completion is checked with expected terms. Run the
+benchmark before reporting results; the repository does not include fabricated
+model scores.
