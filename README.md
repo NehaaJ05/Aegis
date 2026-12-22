@@ -58,6 +58,10 @@ agent.register_tool(
 Tool handlers run as ordinary local Python functions. They should be small and
 should not perform actions the user has not authorized.
 
+Aegis also includes three task tools: `add_task`, `list_tasks` and
+`complete_task`. Tasks are saved separately in `data/aegis_tasks.db` and remain
+available after Aegis restarts.
+
 ## Run the evaluation benchmark
 
 The benchmark uses the same 30 prompts for a base Ollama model and Aegis. It

@@ -28,6 +28,8 @@ class ToolRegistry:
             raise TypeError("Tool function must be callable")
         if not description.strip():
             raise ValueError("Tool description must not be empty")
+        if name in self._tools:
+            raise ValueError(f"Tool '{name}' is already registered")
 
         properties = parameters.get("properties", {})
         required = parameters.get("required", [])

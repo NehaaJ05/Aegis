@@ -6,6 +6,7 @@ from aegis.agent.llm import LocalLLM
 from aegis.memory.store import MemoryStore
 from aegis.rag.store import DocumentStore
 from aegis.tools.registry import ToolRegistry
+from aegis.tools.tasks import TaskStore
 
 
 class AegisAgent:
@@ -16,15 +17,57 @@ class AegisAgent:
         model: str = "llama3:latest",
         memory_path: str = "data/aegis.db",
         documents_path: str | None = None,
+        tasks_path: str | None = None,
     ):
         self.llm = LocalLLM(model=model)
         self.memory = MemoryStore(memory_path)
         if documents_path is None:
             documents_path = str(Path(memory_path).with_name("aegis_documents.db"))
         self.documents = DocumentStore(documents_path)
+        if tasks_path is None:
+            tasks_path = str(Path(memory_path).with_name("aegis_tasks.db"))
+        self.tasks = TaskStore(tasks_path)
         self.extractor = FactExtractor()
         self.tools = ToolRegistry()
         self.history: list[dict[str, Any]] = []
+        self._register_task_tools()
+
+    def _register_task_tools(self) -> None:
+        self.tools.register(
+            "add_task",
+            self.tasks.add,
+            "Save a task the user asks Aegis to remember.",
+            {
+                "type": "object",
+                "properties": {"title": {"type": "string"}},
+                "required": ["title"],
+            },
+        )
+        self.tools.register(
+            "list_tasks",
+            self.tasks.list,
+            "List saved tasks, filtered by their status.",
+            {
+                "type": "object",
+                "properties": {
+                    "status": {
+                        "type": "string",
+                        "enum": ["pending", "completed", "all"],
+                    }
+                },
+                "required": [],
+            },
+        )
+        self.tools.register(
+            "complete_task",
+            self.tasks.complete,
+            "Mark one pending task as completed using its numeric ID.",
+            {
+                "type": "object",
+                "properties": {"task_id": {"type": "integer"}},
+                "required": ["task_id"],
+            },
+        )
 
     def register_tool(
         self,

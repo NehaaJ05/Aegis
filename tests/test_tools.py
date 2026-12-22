@@ -64,6 +64,20 @@ def test_register_rejects_invalid_schema():
         registry.register("bad", add, "Bad schema", {"type": "array"})
 
 
+def test_register_rejects_duplicate_tool_name(registry):
+    with pytest.raises(ValueError, match="already registered"):
+        registry.register(
+            "add_numbers",
+            add,
+            "Another add tool.",
+            {
+                "type": "object",
+                "properties": {},
+                "required": [],
+            },
+        )
+
+
 def test_tool_exception_is_returned_as_an_error():
     registry = ToolRegistry()
 

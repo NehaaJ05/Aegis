@@ -128,3 +128,35 @@ def test_agent_executes_tool_and_returns_result_to_llm(tmp_path):
     assert fake_llm.calls[0][0]["role"] == "user"
     assert fake_llm.calls[1][-1]["role"] == "tool"
     assert '"result": 5' in fake_llm.calls[1][-1]["content"]
+
+
+def test_agent_has_a_registered_task_tool(tmp_path):
+    class TaskCallingLLM(FakeLLM):
+        def generate(self, messages, tools=None):
+            self.calls.append(messages)
+            self.offered_tools = tools
+            if len(self.calls) == 1:
+                self.last_tool_calls = [
+                    {
+                        "function": {
+                            "name": "add_task",
+                            "arguments": {"title": "Submit the project report"},
+                        }
+                    }
+                ]
+                return ""
+            self.last_tool_calls = []
+            return "I added that task."
+
+    agent = AegisAgent(memory_path=str(tmp_path / "aegis.db"))
+    fake_llm = TaskCallingLLM()
+    agent.llm = fake_llm
+
+    answer = agent.run("Remember to submit the project report.")
+
+    assert answer == "I added that task."
+    assert agent.tasks.list()[0]["title"] == "Submit the project report"
+    tool_names = [item["function"]["name"] for item in fake_llm.offered_tools]
+    assert "add_task" in tool_names
+    assert "list_tasks" in tool_names
+    assert "complete_task" in tool_names
