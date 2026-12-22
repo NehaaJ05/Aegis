@@ -31,6 +31,17 @@ def test_search_prioritizes_structured_memory_and_deduplicates(tmp_path):
     ]
 
 
+def test_search_ranks_memories_matching_more_query_terms_first(tmp_path):
+    memory = MemoryStore(tmp_path / "memory.db")
+    memory.add("python database schema notes")
+    memory.add("python notes")
+
+    assert memory.search("python database") == [
+        "python database schema notes",
+        "python notes",
+    ]
+
+
 def test_memory_persists_after_store_is_reopened(tmp_path):
     db_path = tmp_path / "memory.db"
     first_store = MemoryStore(db_path)

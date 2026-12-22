@@ -95,7 +95,7 @@ class MemoryStore:
 
     
     def search(self, query: str, limit: int = 5) -> list[str]:
-        """Prioritize structured facts over legacy conversational memories."""
+        """Return the closest text matches, with structured facts first."""
         if limit <= 0:
             return []
 
@@ -108,8 +108,10 @@ class MemoryStore:
         if not terms:
             return []
 
-        structured_matches = []
-        legacy_matches = []
+        structured_rows = {}
+        structured_scores = {}
+        legacy_rows = {}
+        legacy_scores = {}
 
         with self._connect() as connection:
             tables = {
@@ -119,43 +121,62 @@ class MemoryStore:
                 )
             }
 
-            for term in terms:
-                if "structured_memories" in tables:
+            if "structured_memories" in tables:
+                for term in terms:
                     rows = connection.execute(
                         """
-                        SELECT key, value
+                        SELECT id, key, value, updated_at
                         FROM structured_memories
                         WHERE instr(lower(key), lower(?)) > 0
                         OR instr(lower(value), lower(?)) > 0
-                        ORDER BY updated_at DESC
-                        LIMIT ?
                         """,
-                        (term, term, limit),
+                        (term, term),
                     ).fetchall()
 
-                    structured_matches.extend(
-                        f"{row[0]}: {row[1]}" for row in rows
-                    )
+                    for row_id, key, value, updated_at in rows:
+                        structured_rows[row_id] = (
+                            f"{key}: {value}",
+                            updated_at,
+                        )
+                        structured_scores[row_id] = (
+                            structured_scores.get(row_id, 0) + 1
+                        )
 
-                if "memories" in tables:
+            if "memories" in tables:
+                for term in terms:
                     rows = connection.execute(
                         """
-                        SELECT content
+                        SELECT id, content, created_at
                         FROM memories
                         WHERE instr(lower(content), lower(?)) > 0
-                        ORDER BY id DESC
-                        LIMIT ?
                         """,
-                        (term, limit),
+                        (term,),
                     ).fetchall()
 
-                    legacy_matches.extend(row[0] for row in rows)
+                    for row_id, content, created_at in rows:
+                        legacy_rows[row_id] = (content, created_at)
+                        legacy_scores[row_id] = legacy_scores.get(row_id, 0) + 1
 
-        # Deduplicate and give structured facts priority.
-        structured_matches = list(dict.fromkeys(structured_matches))
-        legacy_matches = list(dict.fromkeys(legacy_matches))
+        structured_ids = sorted(
+            structured_rows,
+            key=lambda row_id: (
+                structured_scores[row_id],
+                structured_rows[row_id][1],
+            ),
+            reverse=True,
+        )
+        legacy_ids = sorted(
+            legacy_rows,
+            key=lambda row_id: (
+                legacy_scores[row_id],
+                legacy_rows[row_id][1],
+            ),
+            reverse=True,
+        )
 
-        return (structured_matches + legacy_matches)[:limit]
+        matches = [structured_rows[row_id][0] for row_id in structured_ids]
+        matches.extend(legacy_rows[row_id][0] for row_id in legacy_ids)
+        return list(dict.fromkeys(matches))[:limit]
 
 
     def remember(
