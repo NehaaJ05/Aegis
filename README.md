@@ -32,3 +32,28 @@ sent to an embedding service.
 
 The document database contains local document text. Keep it out of Git along
 with `data/aegis.db` and other personal data.
+
+## Register a tool
+
+Tools need a description and a JSON object schema. Aegis sends those details to
+the model, checks the returned arguments, runs the Python function, and gives
+the result back to the model.
+
+```python
+agent.register_tool(
+    "add_numbers",
+    lambda left, right: left + right,
+    "Add two integers.",
+    {
+        "type": "object",
+        "properties": {
+            "left": {"type": "integer"},
+            "right": {"type": "integer"},
+        },
+        "required": ["left", "right"],
+    },
+)
+```
+
+Tool handlers run as ordinary local Python functions. They should be small and
+should not perform actions the user has not authorized.

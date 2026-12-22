@@ -6,8 +6,9 @@ class FakeLLM:
 
     def __init__(self):
         self.calls = []
+        self.last_tool_calls = []
 
-    def generate(self, messages):
+    def generate(self, messages, tools=None):
         self.calls.append(messages)
         return "Test response."
 
@@ -84,3 +85,46 @@ def test_agent_includes_retrieved_document_text_and_source_for_llm(tmp_path):
     assert system_context["role"] == "system"
     assert "[Source: setup.md]" in system_context["content"]
     assert "Ollama" in system_context["content"]
+
+
+def test_agent_executes_tool_and_returns_result_to_llm(tmp_path):
+    class ToolCallingLLM(FakeLLM):
+        def generate(self, messages, tools=None):
+            self.calls.append(messages)
+            if len(self.calls) == 1:
+                self.last_tool_calls = [
+                    {
+                        "function": {
+                            "name": "add_numbers",
+                            "arguments": {"left": 2, "right": 3},
+                        }
+                    }
+                ]
+                return ""
+
+            self.last_tool_calls = []
+            return "The result is 5."
+
+    agent = AegisAgent(memory_path=str(tmp_path / "aegis.db"))
+    fake_llm = ToolCallingLLM()
+    agent.llm = fake_llm
+    agent.register_tool(
+        "add_numbers",
+        lambda left, right: left + right,
+        "Add two numbers.",
+        {
+            "type": "object",
+            "properties": {
+                "left": {"type": "integer"},
+                "right": {"type": "integer"},
+            },
+            "required": ["left", "right"],
+        },
+    )
+
+    response = agent.run("Add 2 and 3.")
+
+    assert response == "The result is 5."
+    assert fake_llm.calls[0][0]["role"] == "user"
+    assert fake_llm.calls[1][-1]["role"] == "tool"
+    assert '"result": 5' in fake_llm.calls[1][-1]["content"]

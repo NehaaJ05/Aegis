@@ -1,9 +1,11 @@
+import json
 from pathlib import Path
-from typing import Callable
+from typing import Any
 from aegis.memory.extractor import FactExtractor
 from aegis.agent.llm import LocalLLM
 from aegis.memory.store import MemoryStore
 from aegis.rag.store import DocumentStore
+from aegis.tools.registry import ToolRegistry
 
 
 class AegisAgent:
@@ -21,12 +23,18 @@ class AegisAgent:
             documents_path = str(Path(memory_path).with_name("aegis_documents.db"))
         self.documents = DocumentStore(documents_path)
         self.extractor = FactExtractor()
-        self.tools: dict[str, Callable] = {}
-        self.history: list[dict[str, str]] = []
+        self.tools = ToolRegistry()
+        self.history: list[dict[str, Any]] = []
 
-    def register_tool(self, name: str, function: Callable) -> None:
-        """Register a callable tool with the agent."""
-        self.tools[name] = function
+    def register_tool(
+        self,
+        name: str,
+        function,
+        description: str,
+        parameters: dict[str, Any],
+    ) -> None:
+        """Register a tool together with the schema shown to the model."""
+        self.tools.register(name, function, description, parameters)
 
     def run(self, prompt: str) -> str:
         """Process a user request using conversation and persistent memory."""
@@ -74,11 +82,42 @@ class AegisAgent:
                 }
             )
 
-        context_messages.extend(self.history)
+        tool_schemas = self.tools.schemas()
+        response = ""
+        for turn in range(4):
+            context_messages.extend(self.history)
+            response = self.llm.generate(context_messages, tools=tool_schemas)
+            tool_calls = getattr(self.llm, "last_tool_calls", [])
 
-        response = self.llm.generate(context_messages)
+            if not tool_calls:
+                self.history.append({"role": "assistant", "content": response})
+                break
 
-        self.history.append({"role": "assistant", "content": response})
+            if turn == 3:
+                response = "I couldn't finish because the tool call limit was reached."
+                self.history.append({"role": "assistant", "content": response})
+                break
+
+            self.history.append(
+                {
+                    "role": "assistant",
+                    "content": response,
+                    "tool_calls": tool_calls,
+                }
+            )
+            for call in tool_calls:
+                function_call = call.get("function", call)
+                name = function_call.get("name", "")
+                result = self.tools.execute(name, function_call.get("arguments", {}))
+                self.history.append(
+                    {
+                        "role": "tool",
+                        "tool_name": name,
+                        "content": json.dumps(result, ensure_ascii=False, default=str),
+                    }
+                )
+
+            context_messages = context_messages[:1] if context_messages else []
 
         for fact in self.extractor.extract(prompt):
             self.memory.remember(
