@@ -60,8 +60,6 @@ class AegisAgent:
 
         self.history.append({"role": "assistant", "content": response})
 
-        self.memory.add(prompt)
-
         for fact in self.extractor.extract(prompt):
             self.memory.remember(
                 key=fact["key"],

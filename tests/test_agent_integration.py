@@ -20,6 +20,7 @@ def test_agent_extracts_persists_and_retrieves_explicit_fact(tmp_path):
     assert agent.run("My favourite editor is VS Code.") == "Test response."
     assert agent.memory.search("editor")
     assert "favorite_editor: VS Code" in agent.memory.search("editor")
+    assert agent.memory.get_all() == ["favorite_editor: VS Code"]
 
     assert agent.run("What editor do I prefer?") == "Test response."
     system_context = fake_llm.calls[1][0]
@@ -53,3 +54,16 @@ def test_last_explicit_preference_in_one_message_is_current(tmp_path):
 
     assert "favorite_editor: PyCharm" in agent.memory.search("editor")
     assert "favorite_editor: VS Code" not in agent.memory.search("editor")
+
+
+def test_ordinary_questions_stay_in_session_history_not_long_term_memory(tmp_path):
+    agent = AegisAgent(memory_path=str(tmp_path / "aegis.db"))
+    agent.llm = FakeLLM()
+
+    agent.run("Which editor should I use for coding?")
+
+    assert agent.history[0] == {
+        "role": "user",
+        "content": "Which editor should I use for coding?",
+    }
+    assert agent.memory.get_all() == []
