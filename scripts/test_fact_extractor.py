@@ -43,6 +43,35 @@ def main():
     assert extractor.extract("Hello Aegis!") == []
     assert extractor.extract("Which editor should I use?") == []
     assert extractor.extract("VS Code is popular.") == []
+    # Natural phrasing
+    assert extractor.extract("I prefer VS Code for coding.") == [
+        {
+            "key": "favorite_editor",
+            "value": "VS Code",
+            "category": "preference",
+        }
+    ]
+
+    # Explicit corrections are still captured as preferences.
+    assert extractor.extract("Actually, I prefer PyCharm for coding.") == [
+        {
+            "key": "favorite_editor",
+            "value": "PyCharm",
+            "category": "preference",
+        }
+    ]
+
+    assert extractor.extract("My field of study is Computer Science.") == [
+        {
+            "key": "field_of_study",
+            "value": "Computer Science",
+            "category": "fact",
+        }
+    ]
+
+    # Ambiguous statements must not be treated as explicit preferences.
+    assert extractor.extract("I use PyCharm now.") == []
+    assert extractor.extract("Actually, I use PyCharm now.") == []
 
     print("All fact extractor tests passed.")
 
