@@ -15,6 +15,18 @@ python -m pip install -r requirements.txt
 python scripts/run_aegis.py
 ```
 
+Web search is optional and disabled by default. Enable it when you want Aegis
+to search external sources:
+
+```powershell
+python scripts/run_aegis.py --web-search
+```
+
+This sends the search query to DuckDuckGo. Aegis returns titles, URLs and
+snippets to the model; it does not open result pages or download files.
+The parser uses DuckDuckGo's HTML results page, so a provider markup change may
+require an update. Network timeouts and HTTP errors are returned as tool errors.
+
 ## Add a document
 
 The first document search version supports UTF-8 `.txt` and `.md` files. Add a

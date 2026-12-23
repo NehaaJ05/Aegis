@@ -160,3 +160,66 @@ def test_agent_has_a_registered_task_tool(tmp_path):
     assert "add_task" in tool_names
     assert "list_tasks" in tool_names
     assert "complete_task" in tool_names
+
+
+def test_web_search_is_opt_in(tmp_path):
+    local_agent = AegisAgent(memory_path=str(tmp_path / "local.db"))
+    web_agent = AegisAgent(
+        memory_path=str(tmp_path / "web.db"),
+        enable_web_search=True,
+    )
+
+    local_tool_names = [tool["function"]["name"] for tool in local_agent.tools.schemas()]
+    web_tool_names = [tool["function"]["name"] for tool in web_agent.tools.schemas()]
+
+    assert "web_search" not in local_tool_names
+    assert "web_search" in web_tool_names
+
+
+def test_web_search_tool_returns_mocked_results_to_llm(tmp_path, monkeypatch):
+    from aegis.tools import web_search as search_module
+
+    class WebCallingLLM(FakeLLM):
+        def generate(self, messages, tools=None):
+            self.calls.append(messages)
+            if len(self.calls) == 1:
+                self.last_tool_calls = [
+                    {
+                        "function": {
+                            "name": "web_search",
+                            "arguments": {"query": "Aegis project", "max_results": 2},
+                        }
+                    }
+                ]
+                return ""
+            self.last_tool_calls = []
+            return "The result refers to the Aegis project."
+
+    class FakeResponse:
+        text = """
+        <a class="result__a" href="https://example.test/aegis">Aegis project</a>
+        <a class="result__snippet">A local assistant project.</a>
+        """
+
+        def raise_for_status(self):
+            return None
+
+    requests_made = []
+
+    def fake_get(*args, **kwargs):
+        requests_made.append((args, kwargs))
+        return FakeResponse()
+
+    monkeypatch.setattr(search_module.requests, "get", fake_get)
+    agent = AegisAgent(
+        memory_path=str(tmp_path / "aegis.db"),
+        enable_web_search=True,
+    )
+    fake_llm = WebCallingLLM()
+    agent.llm = fake_llm
+
+    answer = agent.run("Search the web for the Aegis project.")
+
+    assert answer == "The result refers to the Aegis project."
+    assert len(requests_made) == 1
+    assert '"title": "Aegis project"' in fake_llm.calls[1][-1]["content"]
